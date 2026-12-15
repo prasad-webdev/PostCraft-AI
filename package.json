@@ -1,0 +1,32 @@
+{
+  "name": "postcraft-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PostCraft AI — Create. Design. Format. Grow. All-in-one AI-powered LinkedIn content creation SaaS platform.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n WEB,API -c magenta,cyan \"npm run dev --workspace=@postcraft/web\" \"npm run dev --workspace=@postcraft/api\"",
+    "dev:web": "npm run dev --workspace=@postcraft/web",
+    "dev:api": "npm run dev --workspace=@postcraft/api",
+    "build": "npm run build --workspace=@postcraft/shared && npm run build --workspace=@postcraft/api && npm run build --workspace=@postcraft/web",
+    "lint": "npm run lint --workspace=@postcraft/web && npm run lint --workspace=@postcraft/api",
+    "typecheck": "npm run typecheck --workspace=@postcraft/shared && npm run typecheck --workspace=@postcraft/api && npm run typecheck --workspace=@postcraft/web",
+    "test": "npm run test --workspace=@postcraft/api && npm run test --workspace=@postcraft/web",
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose down",
+    "db:generate": "npx prisma generate --schema=apps/api/prisma/schema.prisma",
+    "db:migrate": "npx prisma migrate dev --schema=apps/api/prisma/schema.prisma",
+    "db:seed": "npm run db:seed --workspace=@postcraft/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}
