@@ -1,0 +1,587 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum AuthProvider {
+  EMAIL
+  GOOGLE
+}
+
+enum PlanCode {
+  FREE
+  STARTER
+  PRO
+  CREATOR
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+  TRIALING
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  STRIPE
+}
+
+enum CreditActionType {
+  SIGNUP_BONUS
+  SUBSCRIPTION_GRANT
+  POST_GENERATION
+  POST_REWRITE
+  POST_ANALYSIS
+  IMAGE_GENERATION
+  CAROUSEL_GENERATION
+  JOB_REFUND
+  ADMIN_ADJUSTMENT
+}
+
+enum AIGenerationType {
+  POST
+  REWRITE
+  HOOKS
+  HASHTAGS
+  ANALYSIS
+  IMAGE
+  IMAGE_EDIT
+  IMAGE_VARIATION
+  CAROUSEL
+}
+
+enum AIGenerationStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum PostStatus {
+  DRAFT
+  READY
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CalendarStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  CANCELLED
+}
+
+enum ContentResourceType {
+  POST
+  IMAGE
+  CAROUSEL
+  TEMPLATE
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  REMINDER
+  BILLING
+}
+
+model User {
+  id                     String       @id @default(uuid()) @db.Uuid
+  email                  String       @unique
+  passwordHash           String?
+  fullName               String
+  role                   UserRole     @default(USER)
+  authProvider           AuthProvider @default(EMAIL)
+  googleId               String?      @unique
+  emailVerified          Boolean      @default(false)
+  creditsBalance         Int          @default(25)
+  isActive               Boolean      @default(true)
+  passwordResetTokenHash String?
+  passwordResetExpiresAt DateTime?
+  lastLoginAt            DateTime?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  profile        UserProfile?
+  subscriptions  Subscription[]
+  payments       Payment[]
+  usageLogs      UsageLog[]
+  aiGenerations  AIGeneration[]
+  posts          Post[]
+  images         Image[]
+  carousels      Carousel[]
+  folders        ContentFolder[]
+  tags           ContentTag[]
+  calendarEntries CalendarEntry[]
+  brandProfiles  BrandProfile[]
+  templates      Template[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  linkedinConnection LinkedInConnection?
+
+  @@index([email])
+  @@index([role])
+  @@index([createdAt])
+}
+
+model LinkedInConnection {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @unique @db.Uuid
+  linkedinMemberId     String
+  displayName          String
+  profileEmail         String?
+  avatarUrl            String?
+  encryptedAccessToken String
+  encryptedRefreshToken String?
+  tokenExpiresAt       DateTime?
+  scopes               String[] @default([])
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([linkedinMemberId])
+}
+
+model UserProfile {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @unique @db.Uuid
+  avatarUrl     String?
+  headline      String?
+  bio           String?
+  industry      String?
+  roleTitle     String?
+  linkedinUrl     String?
+  instagramHandle String?
+  whatsappNumber  String?
+  githubUsername  String?
+  websiteUrl      String?
+  location        String?
+  preferredLang   String   @default("en")
+  timezone      String   @default("Asia/Kolkata")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Plan {
+  id              String   @id @default(uuid()) @db.Uuid
+  code            PlanCode @unique
+  name            String
+  description     String
+  priceInr        Int
+  priceUsd        Int      @default(0)
+  monthlyCredits  Int
+  features        Json
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  userId                 String             @db.Uuid
+  planId                 String             @db.Uuid
+  status                 SubscriptionStatus @default(ACTIVE)
+  provider               PaymentProvider?
+  externalSubscriptionId String?            @unique
+  currentPeriodStart     DateTime           @default(now())
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  cancelledAt            DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments Payment[]
+
+  @@index([userId, status])
+  @@index([planId])
+}
+
+model Payment {
+  id                String          @id @default(uuid()) @db.Uuid
+  userId            String          @db.Uuid
+  subscriptionId    String?         @db.Uuid
+  provider          PaymentProvider
+  amountInr         Int
+  currency          String          @default("INR")
+  status            PaymentStatus   @default(CREATED)
+  providerOrderId   String?         @unique
+  providerPaymentId String?         @unique
+  providerSignature String?
+  invoiceNumber     String?         @unique
+  failureReason     String?
+  metadata          Json?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([createdAt])
+}
+
+model UsageLog {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  action         CreditActionType
+  creditsDelta   Int
+  balanceAfter   Int
+  referenceType  String?
+  referenceId    String?
+  idempotencyKey String?          @unique
+  description    String
+  createdAt      DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([action])
+}
+
+model AIGeneration {
+  id             String             @id @default(uuid()) @db.Uuid
+  userId         String             @db.Uuid
+  type           AIGenerationType
+  provider       String
+  model          String
+  prompt         String
+  inputParams    Json?
+  outputData     Json?
+  status         AIGenerationStatus @default(PENDING)
+  creditsCharged Int                @default(0)
+  tokensUsed     Int?
+  durationMs     Int?
+  errorMessage   String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, status])
+  @@index([createdAt])
+}
+
+model ContentFolder {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  name      String
+  color     String   @default("#7657E8")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  posts     Post[]
+  images    Image[]
+  carousels Carousel[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model ContentTag {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  name      String
+  color     String   @default("#A78BFA")
+  createdAt DateTime @default(now())
+
+  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  links ContentTagLink[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Post {
+  id            String     @id @default(uuid()) @db.Uuid
+  userId        String     @db.Uuid
+  folderId      String?    @db.Uuid
+  title         String
+  topic         String?
+  hook          String?
+  content       String
+  formattedText String?
+  keyTakeaway   String?
+  cta           String?
+  hashtags      String[]   @default([])
+  tone          String?
+  audience      String?
+  language      String     @default("en")
+  status        PostStatus @default(DRAFT)
+  isFavorite    Boolean    @default(false)
+  isArchived    Boolean    @default(false)
+  analysisScore Int?
+  analysisData  Json?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder          ContentFolder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  versions        PostVersion[]
+  calendarEntries CalendarEntry[]
+
+  @@index([userId, status, isArchived])
+  @@index([userId, isFavorite])
+  @@index([folderId])
+}
+
+model PostVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  postId        String   @db.Uuid
+  versionNumber Int
+  hook          String?
+  content       String
+  cta           String?
+  hashtags      String[] @default([])
+  changeNote    String?
+  createdAt     DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, versionNumber])
+  @@index([postId])
+}
+
+model Image {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  folderId     String?  @db.Uuid
+  title        String
+  prompt       String
+  style        String
+  aspectRatio  String
+  width        Int
+  height       Int
+  storageUrl   String
+  storageKey   String?
+  provider     String
+  isFavorite   Boolean  @default(false)
+  isArchived   Boolean  @default(false)
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder          ContentFolder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  calendarEntries CalendarEntry[]
+
+  @@index([userId, isArchived])
+  @@index([folderId])
+}
+
+model Carousel {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  folderId    String?  @db.Uuid
+  title       String
+  topic       String?
+  themeConfig Json
+  aspectRatio String   @default("4:5")
+  isFavorite  Boolean  @default(false)
+  isArchived  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder          ContentFolder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  slides          CarouselSlide[]
+  calendarEntries CalendarEntry[]
+
+  @@index([userId, isArchived])
+  @@index([folderId])
+}
+
+model CarouselSlide {
+  id              String   @id @default(uuid()) @db.Uuid
+  carouselId      String   @db.Uuid
+  slideIndex      Int
+  layoutType      String   @default("CONTENT")
+  backgroundColor String   @default("#FFFFFF")
+  elements        Json
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  carousel Carousel @relation(fields: [carouselId], references: [id], onDelete: Cascade)
+
+  @@unique([carouselId, slideIndex])
+  @@index([carouselId])
+}
+
+model ContentTagLink {
+  id           String              @id @default(uuid()) @db.Uuid
+  tagId        String              @db.Uuid
+  resourceType ContentResourceType
+  resourceId   String              @db.Uuid
+  createdAt    DateTime            @default(now())
+
+  tag ContentTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([tagId, resourceType, resourceId])
+  @@index([resourceType, resourceId])
+}
+
+model CalendarEntry {
+  id           String         @id @default(uuid()) @db.Uuid
+  userId       String         @db.Uuid
+  title        String
+  notes        String?
+  category     String         @default("General")
+  scheduledFor DateTime
+  status       CalendarStatus @default(DRAFT)
+  reminderAt   DateTime?
+  postId       String?        @db.Uuid
+  imageId      String?        @db.Uuid
+  carouselId   String?        @db.Uuid
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post     Post?     @relation(fields: [postId], references: [id], onDelete: SetNull)
+  image    Image?    @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  carousel Carousel? @relation(fields: [carouselId], references: [id], onDelete: SetNull)
+
+  @@index([userId, scheduledFor])
+  @@index([userId, status])
+}
+
+model BrandProfile {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  brandName       String
+  description     String?
+  logoUrl         String?
+  primaryColor    String   @default("#7657E8")
+  secondaryColor  String   @default("#A78BFA")
+  accentColor     String   @default("#FF6B8A")
+  fontPreference  String   @default("Plus Jakarta Sans")
+  writingTone     String   @default("Professional")
+  targetAudience  String?
+  writingSamples  String[] @default([])
+  isDefault       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isDefault])
+}
+
+model Template {
+  id          String              @id @default(uuid()) @db.Uuid
+  userId      String?             @db.Uuid
+  title       String
+  category    String
+  type        ContentResourceType
+  description String
+  structure   Json
+  isPublic    Boolean             @default(true)
+  isFeatured  Boolean             @default(false)
+  usageCount  Int                 @default(0)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([isPublic, category])
+  @@index([type])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType @default(INFO)
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  actionUrl String?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  ipAddress  String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([action])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+}
+
+enum PagePlacement {
+  HIDDEN
+  NAVBAR
+  FOOTER_PRODUCT
+  FOOTER_COMPANY
+  FOOTER_LEGAL
+}
+
+model SitePage {
+  id          String        @id @default(uuid()) @db.Uuid
+  slug        String        @unique
+  title       String
+  navLabel    String
+  placement   PagePlacement @default(HIDDEN)
+  isSystem    Boolean       @default(false)
+  isPublished Boolean       @default(true)
+  sortOrder   Int           @default(0)
+  badge       String?
+  headline    String
+  subtitle    String?
+  ctaLabel    String?
+  ctaHref     String?
+  content     Json          @default("{}")
+  updatedBy   String?       @db.Uuid
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([isPublished, placement, sortOrder])
+}
