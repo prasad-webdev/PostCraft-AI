@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: postcraft-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postcraft
+      POSTGRES_PASSWORD: postcraft_dev_password
+      POSTGRES_DB: postcraft_ai
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postcraft_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postcraft -d postcraft_ai"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: postcraft-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6380}:6379"
+    volumes:
+      - postcraft_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postcraft_pg_data:
+  postcraft_redis_data:

@@ -34,3 +34,7 @@ Thumbs.db
 
 # Prisma
 apps/api/prisma/generated/
+
+# Local uploaded assets (dev fallback when Cloudinary/S3 not configured)
+uploads/
+apps/api/uploads/
